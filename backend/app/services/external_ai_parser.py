@@ -292,7 +292,9 @@ def _call_gemini(
         from google.genai import types
         from PIL import Image
 
-        client = genai.Client(api_key=api_key)
+        # google-genai >= 3 defaults to the "v1" API; keep "v1beta" so that
+        # system_instruction and response_mime_type behave as before.
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
 
         parts: list = []
         if image_bytes:
