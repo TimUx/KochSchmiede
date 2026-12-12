@@ -71,8 +71,11 @@ def _pick_openai(models: list[dict]) -> Optional[str]:
 
 def _list_gemini(api_key: str) -> list[dict]:
     from google import genai
+    from google.genai import types
 
-    client = genai.Client(api_key=api_key)
+    # google-genai >= 3 defaults to the "v1" API; keep "v1beta", which the
+    # model listing and JSON/system-instruction features were built against.
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
     out = []
     for m in client.models.list():
         mid = (m.name or "").removeprefix("models/")
