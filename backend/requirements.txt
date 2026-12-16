@@ -14,7 +14,7 @@ pillow-heif==1.8.1
 PyMuPDF==2.1
 pytesseract==0.3.13
 alembic==1.20.1
-httpx==0.28.1
+httpx==0.29.0
 lxml==6.2.1
 curl_cffi==0.17.1
 google-genai==3.3.0
