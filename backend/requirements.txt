@@ -18,5 +18,5 @@ httpx==0.28.1
 lxml==6.2.1
 curl_cffi==0.17.1
 google-genai==3.3.0
-openai>=3.66.0
+openai>=3.68.0
 anthropic==2.20.0
