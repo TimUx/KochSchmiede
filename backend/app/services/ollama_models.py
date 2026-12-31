@@ -342,8 +342,9 @@ def ensure_models_available() -> None:
                             status = json.loads(line).get("status", "")
                             if status:
                                 logger.debug("Ollama pull '%s': %s", model_name, status)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            # Progress output only; the pull itself continues.
+                            logger.debug("Ollama pull: unreadable status line: %s", exc)
 
         # Invalidate so the next request sees the freshly pulled models.
         invalidate_cache()

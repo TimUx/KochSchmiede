@@ -66,6 +66,19 @@ def _classify(exc: BaseException) -> tuple[str, bool]:
     return reason, permanent
 
 
+def _is_quota_exhausted(text: str) -> bool:
+    """Tell a used-up quota from a short-term rate limit in a 429 response.
+
+    Gemini sends the same "exceeded your current quota … billing" message for
+    both, but names the violated limit ("…PerDay…" or "…PerMinute…").
+    """
+    if "quota_exceeded" in text or "perday" in text:
+        return True
+    if any(marker in text for marker in ("rate_limit", "perminute", "persecond")):
+        return False
+    return "quota" in text or "billing" in text
+
+
 def _reason(exc: BaseException) -> str:
     name = type(exc).__name__
     code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
@@ -87,6 +100,7 @@ def _reason(exc: BaseException) -> str:
         or "prepayment credits" in text
         or "insufficient_quota" in text
         or "credit balance is too low" in text
+        or (code == 429 and _is_quota_exhausted(text))
     ):
         return "das Guthaben bzw. Kontingent beim Anbieter ist aufgebraucht – bitte Abrechnung prüfen"
     if code in (401, 403) or "api key not valid" in text or "api_key_invalid" in text or "incorrect api key" in text:

@@ -1,56 +1,62 @@
+import logging
 import re
-from ipaddress import ip_address, ip_network
+import socket
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
-import requests
 from bs4 import BeautifulSoup
-
-try:
-    from curl_cffi import requests as cffi_requests
-
-    _HAS_CURL_CFFI = True
-except ImportError:
-    _HAS_CURL_CFFI = False
+from curl_cffi import CurlOpt
+from curl_cffi import requests as cffi_requests
 
 from app.schemas import ImportIngredientGroup, ImportResult
 
-# Private/loopback networks to block (SSRF protection)
-_BLOCKED_NETWORKS = [
-    ip_network("127.0.0.0/8"),
-    ip_network("10.0.0.0/8"),
-    ip_network("172.16.0.0/12"),
-    ip_network("192.168.0.0/16"),
-    ip_network("169.254.0.0/16"),
-    ip_network("::1/128"),
-    ip_network("fc00::/7"),
-]
+logger = logging.getLogger(__name__)
+
+_MAX_REDIRECTS = 5
 
 
-def _validate_url(url: str) -> None:
-    """Raise ValueError if the URL is unsafe (non-HTTP/S or private IP)."""
+def _is_public_address(addr: IPv4Address | IPv6Address) -> bool:
+    """True when *addr* is reachable on the public internet (SSRF protection)."""
+    if isinstance(addr, IPv6Address):
+        # IPv4 addresses embedded in IPv6 must be judged by the IPv4 part.
+        embedded = addr.ipv4_mapped or addr.sixtofour
+        if embedded:
+            return _is_public_address(embedded)
+    return addr.is_global and not addr.is_multicast
+
+
+def _validate_url(url: str) -> tuple[str, str]:
+    """Check that *url* is http(s) and resolves to public addresses only.
+
+    Returns the normalised URL and a curl ``RESOLVE`` entry that pins the host
+    to the checked addresses, so a second DNS lookup cannot return others.
+    """
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError("Only http/https URLs are allowed")
-    hostname = parsed.hostname or ""
-    if not hostname:
+    if not parsed.hostname:
         raise ValueError("Invalid URL: missing hostname")
-    # Resolve and block private IP ranges
-    import socket
-
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
     try:
-        addresses = {
-            ip_address(info[4][0])
-            for info in socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-        }
-        for addr in addresses:
-            if any(addr in net for net in _BLOCKED_NETWORKS):
-                raise ValueError(f"Requests to private/internal addresses are not allowed: {addr}")
-    except (socket.gaierror, ValueError) as e:
-        if "not allowed" in str(e):
-            raise
-        # DNS resolution failed or hostname is not an IP — still allow (fail at request time)
+        hostname = parsed.hostname.rstrip(".").encode("idna").decode("ascii")
+        infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as e:
+        raise ValueError(f"Could not resolve hostname: {parsed.hostname}") from e
 
+    addresses = list(dict.fromkeys(ip_address(info[4][0]) for info in infos))
+    for addr in addresses:
+        if not _is_public_address(addr):
+            raise ValueError(f"Requests to private/internal addresses are not allowed: {addr}")
+
+    # Rebuild the authority from the checked host, so the HTTP client cannot
+    # read a different host out of an ambiguous URL.
+    netloc = f"[{hostname}]" if ":" in hostname else hostname
+    pinned = ",".join(f"[{a}]" if a.version == 6 else str(a) for a in addresses)
+    return (
+        parsed._replace(netloc=f"{netloc}:{port}" if parsed.port else netloc).geturl(),
+        f"{netloc}:{port}:{pinned}",
+    )
 
 
 def _clean_text(text: str) -> str:
@@ -134,52 +140,44 @@ def _extract_ingredient_groups_from_jsonld(data: dict) -> list[ImportIngredientG
     return groups
 
 
+def _http_get(session: cffi_requests.Session, url: str, follow_redirects: bool = False):
+    """Send one GET request, imitating a browser to get past bot detection."""
+    # curl_cffi impersonates Chrome's TLS stack (JA3/ALPN/HTTP2 settings).
+    return session.get(
+        url,
+        impersonate="chrome124",
+        headers={"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"},
+        timeout=15,
+        allow_redirects=follow_redirects,
+    )
+
+
+def _get_public(session: cffi_requests.Session, url: str):
+    """GET *url*, following redirects by hand: every hop must pass the address check.
+
+    The shared *session* keeps cookies that a site sets while redirecting.
+    """
+    for _ in range(_MAX_REDIRECTS + 1):
+        url, resolve = _validate_url(url)
+        session.curl_options = {CurlOpt.RESOLVE: [resolve]}
+        resp = _http_get(session, url)
+        location = resp.headers.get("Location")
+        if resp.status_code not in (301, 302, 303, 307, 308) or not location:
+            return resp
+        url = urljoin(url, location)
+    raise ValueError("Too many redirects")
+
+
 def _fetch_html(url: str, check_ssrf: bool = True) -> str:
     """Fetch the raw HTML of *url* with SSRF protection and bot-detection bypass."""
-    if check_ssrf:
-        _validate_url(url)
-    else:
-        # Even without full SSRF protection, still require http/https.
-        parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https"):
-            raise ValueError("Only http/https URLs are allowed")
-
-    if _HAS_CURL_CFFI:
-        # curl_cffi 0.15.0+ has built-in redirect-SSRF protection and impersonates
-        # Chrome's TLS stack (JA3/ALPN/HTTP2 settings) to bypass bot-detection.
-        with cffi_requests.Session() as session:
-            resp = session.get(
-                url,
-                impersonate="chrome124",
-                headers={"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"},
-                timeout=15,
-            )
-    else:
-        with requests.Session() as session:
-            if check_ssrf:
-
-                def _validate_redirect_target(resp, *args, **kwargs):  # noqa: ANN001
-                    if resp.is_redirect:
-                        location = resp.headers.get("Location", "")
-                        if location:
-                            _validate_url(location)
-
-                session.hooks["response"].append(_validate_redirect_target)
-
-            session.headers.update(
-                {
-                    "User-Agent": (
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/124.0.0.0 Safari/537.36"
-                    ),
-                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-                    "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
-                    "Accept-Encoding": "gzip, deflate, br",
-                    "DNT": "1",
-                }
-            )
-            resp = session.get(url, timeout=15)
+    with cffi_requests.Session() as session:
+        if check_ssrf:
+            resp = _get_public(session, url)
+        else:
+            # Even without full SSRF protection, still require http/https.
+            if urlparse(url).scheme not in ("http", "https"):
+                raise ValueError("Only http/https URLs are allowed")
+            resp = _http_get(session, url, follow_redirects=True)
     resp.raise_for_status()
     content_length = resp.headers.get("Content-Length")
     if content_length and int(content_length) > 5 * 1024 * 1024:
@@ -316,8 +314,9 @@ def _parse_recipe_from_soup(soup: BeautifulSoup, url: str) -> ImportResult:
 
             # Stop at the first valid Recipe node found
             break
-        except Exception:
-            pass
+        except Exception as exc:
+            # Malformed JSON-LD: try the next block, then the text heuristics.
+            logger.debug("Skipping unusable JSON-LD block: %s", exc)
 
     # Fallback: heuristic text extraction
     if not ingredients and not ingredient_groups:

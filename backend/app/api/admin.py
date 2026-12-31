@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_admin_user, get_current_user
+from app.api.auth import get_admin_user
 from app.database import get_db
 from app.models import User, Unit
 from app.schemas import (
@@ -21,7 +21,7 @@ from app.schemas import (
     UserOut,
 )
 from app.services import ext_ai_config, ext_ai_models
-from app.services.auth import create_user, get_user_by_username, hash_password
+from app.services.auth import create_user, get_user_by_username
 from app.services.external_ai_parser import describe_failure
 from app.services.settings import get_settings, update_settings
 from app.services.uploads import write_upload

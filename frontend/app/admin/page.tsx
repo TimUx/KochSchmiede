@@ -21,7 +21,6 @@ import {
   UserPlus,
   Trash2,
   Crown,
-  ChevronRight,
   Check,
   X,
   AlertCircle,
