@@ -112,7 +112,7 @@ async function proxyRequest(req: NextRequest, context: Context): Promise<NextRes
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "AbortError";
     if (isTimeout) {
-      console.error(`[proxy] Request to ${url} timed out after 10 minutes`);
+      console.error("[proxy] Request to %s timed out after 10 minutes", JSON.stringify(url));
       return NextResponse.json({ detail: "Request timed out" }, { status: 504 });
     }
     console.error("[proxy] Failed to reach backend at %s:", JSON.stringify(url), err);

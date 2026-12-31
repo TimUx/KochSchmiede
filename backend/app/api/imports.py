@@ -57,7 +57,7 @@ from app.services.ocr import (
     parse_ocr_text,
     render_pdf_first_page,
 )
-from app.services.scraper import scrape_url, scrape_url_with_text
+from app.services.scraper import scrape_url_with_text
 from app.services.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -199,8 +199,9 @@ def _assess_ocr_quality(text: str) -> float:
         parse_score += min(coverage, 1.0) * 0.20
         parse_score += 0.10 if steps_look_clean else 0.0
         parse_score += 0.05 if r.prep_time or r.cook_time or r.servings else 0.0
-    except Exception:
-        pass
+    except Exception as exc:
+        # The parse result only refines the score; the other components still count.
+        logger.debug("Parse-based complexity score skipped: %s", exc)
 
     # ── Component 2: column-merge artifact detection (0.0–0.25) ──────────────
     # Lines that contain both an ingredient amount pattern AND step-number text

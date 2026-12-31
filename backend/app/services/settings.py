@@ -2,9 +2,6 @@ from sqlalchemy.orm import Session
 
 from app.models import SiteSettings
 
-# Sentinel used to distinguish "not provided" from "explicitly set to None".
-_UNSET = object()
-
 
 def get_settings(db: Session) -> SiteSettings:
     """Return the singleton settings row, creating it with defaults on first call."""

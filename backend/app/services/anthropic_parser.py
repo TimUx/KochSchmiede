@@ -102,13 +102,13 @@ def list_models(api_key: str) -> list[dict]:
     client = anthropic.Anthropic(api_key=api_key, timeout=20)
     models = []
     for m in client.models.list():
-        caps = m.capabilities or {}
+        caps = m.capabilities  # typed SDK object, None when unknown
         models.append(
             {
                 "id": m.id,
                 "label": m.display_name or m.id,
-                "vision": bool(caps.get("image_input", {}).get("supported")),
-                "structured": bool(caps.get("structured_outputs", {}).get("supported")),
+                "vision": bool(caps and caps.image_input.supported),
+                "structured": bool(caps and caps.structured_outputs.supported),
             }
         )
     return models
