@@ -86,14 +86,19 @@ def server(monkeypatch):
                 "/to-internal": f"http://127.0.0.1:{port}/page",
                 "/relative": "/page",
                 "/loop": "/loop",
+                "/set-cookie": "/needs-cookie",
             }
             if self.path in targets:
                 self.send_response(302)
                 self.send_header("Location", targets[self.path])
+                if self.path == "/set-cookie":
+                    self.send_header("Set-Cookie", "gate=open; Path=/")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
             body = b"INTERNAL" if self.server.server_address[0] == "127.0.0.1" else b"PUBLIC"
+            if self.path == "/needs-cookie" and "gate=open" not in self.headers.get("Cookie", ""):
+                body = b"NO COOKIE"
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -121,6 +126,18 @@ def test_redirect_to_internal_address_is_blocked(server):
 
 def test_relative_redirect_is_followed(server):
     assert scraper._fetch_html(f"http://127.0.0.2:{server}/relative") == "PUBLIC"
+
+
+def test_cookies_survive_redirects(server):
+    assert scraper._fetch_html(f"http://127.0.0.2:{server}/set-cookie") == "PUBLIC"
+
+
+def test_each_hop_is_pinned_to_its_own_address(server, monkeypatch):
+    _fake_dns(monkeypatch, {"first.invalid": ["127.0.0.2"], "second.invalid": ["127.0.0.2"]})
+    with scraper.cffi_requests.Session() as session:
+        for host in ("first.invalid", "second.invalid", "first.invalid"):
+            resp = scraper._get_public(session, f"http://{host}:{server}/relative")
+            assert resp.text == "PUBLIC"
 
 
 def test_redirect_loop_ends(server):

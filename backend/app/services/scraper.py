@@ -140,41 +140,44 @@ def _extract_ingredient_groups_from_jsonld(data: dict) -> list[ImportIngredientG
     return groups
 
 
-def _http_get(url: str, resolve: Optional[str] = None, follow_redirects: bool = False):
-    """Send one GET request, imitating a browser to get past bot detection.
-
-    *resolve* pins the connection to checked addresses (see :func:`_validate_url`).
-    """
-    options = {CurlOpt.RESOLVE: [resolve]} if resolve else {}
+def _http_get(session: cffi_requests.Session, url: str, follow_redirects: bool = False):
+    """Send one GET request, imitating a browser to get past bot detection."""
     # curl_cffi impersonates Chrome's TLS stack (JA3/ALPN/HTTP2 settings).
-    with cffi_requests.Session(curl_options=options) as session:
-        return session.get(
-            url,
-            impersonate="chrome124",
-            headers={"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"},
-            timeout=15,
-            allow_redirects=follow_redirects,
-        )
+    return session.get(
+        url,
+        impersonate="chrome124",
+        headers={"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"},
+        timeout=15,
+        allow_redirects=follow_redirects,
+    )
+
+
+def _get_public(session: cffi_requests.Session, url: str):
+    """GET *url*, following redirects by hand: every hop must pass the address check.
+
+    The shared *session* keeps cookies that a site sets while redirecting.
+    """
+    for _ in range(_MAX_REDIRECTS + 1):
+        url, resolve = _validate_url(url)
+        session.curl_options = {CurlOpt.RESOLVE: [resolve]}
+        resp = _http_get(session, url)
+        location = resp.headers.get("Location")
+        if resp.status_code not in (301, 302, 303, 307, 308) or not location:
+            return resp
+        url = urljoin(url, location)
+    raise ValueError("Too many redirects")
 
 
 def _fetch_html(url: str, check_ssrf: bool = True) -> str:
     """Fetch the raw HTML of *url* with SSRF protection and bot-detection bypass."""
-    if check_ssrf:
-        # Follow redirects by hand: every hop has to pass the address check.
-        for _ in range(_MAX_REDIRECTS + 1):
-            url, resolve = _validate_url(url)
-            resp = _http_get(url, resolve=resolve)
-            location = resp.headers.get("Location")
-            if resp.status_code not in (301, 302, 303, 307, 308) or not location:
-                break
-            url = urljoin(url, location)
+    with cffi_requests.Session() as session:
+        if check_ssrf:
+            resp = _get_public(session, url)
         else:
-            raise ValueError("Too many redirects")
-    else:
-        # Even without full SSRF protection, still require http/https.
-        if urlparse(url).scheme not in ("http", "https"):
-            raise ValueError("Only http/https URLs are allowed")
-        resp = _http_get(url, follow_redirects=True)
+            # Even without full SSRF protection, still require http/https.
+            if urlparse(url).scheme not in ("http", "https"):
+                raise ValueError("Only http/https URLs are allowed")
+            resp = _http_get(session, url, follow_redirects=True)
     resp.raise_for_status()
     content_length = resp.headers.get("Content-Length")
     if content_length and int(content_length) > 5 * 1024 * 1024:
