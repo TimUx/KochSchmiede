@@ -114,26 +114,21 @@ def server(monkeypatch):
         srv.server_close()
 
 
-@pytest.fixture(params=[True, False], ids=["curl_cffi", "requests"])
-def http_client(monkeypatch, request):
-    monkeypatch.setattr(scraper, "_HAS_CURL_CFFI", request.param)
-
-
-def test_redirect_to_internal_address_is_blocked(server, http_client):
+def test_redirect_to_internal_address_is_blocked(server):
     with pytest.raises(ValueError, match="not allowed"):
         scraper._fetch_html(f"http://127.0.0.2:{server}/to-internal")
 
 
-def test_relative_redirect_is_followed(server, http_client):
+def test_relative_redirect_is_followed(server):
     assert scraper._fetch_html(f"http://127.0.0.2:{server}/relative") == "PUBLIC"
 
 
-def test_redirect_loop_ends(server, http_client):
+def test_redirect_loop_ends(server):
     with pytest.raises(ValueError, match="Too many redirects"):
         scraper._fetch_html(f"http://127.0.0.2:{server}/loop")
 
 
-def test_disabled_protection_follows_redirects(server, http_client):
+def test_disabled_protection_follows_redirects(server):
     assert scraper._fetch_html(f"http://127.0.0.2:{server}/to-internal", check_ssrf=False) == "INTERNAL"
 
 

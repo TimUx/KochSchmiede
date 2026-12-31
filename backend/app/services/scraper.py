@@ -5,16 +5,9 @@ from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Optional
 from urllib.parse import urljoin, urlparse
 
-import requests
 from bs4 import BeautifulSoup
-
-try:
-    from curl_cffi import CurlOpt
-    from curl_cffi import requests as cffi_requests
-
-    _HAS_CURL_CFFI = True
-except ImportError:
-    _HAS_CURL_CFFI = False
+from curl_cffi import CurlOpt
+from curl_cffi import requests as cffi_requests
 
 from app.schemas import ImportIngredientGroup, ImportResult
 
@@ -148,31 +141,20 @@ def _extract_ingredient_groups_from_jsonld(data: dict) -> list[ImportIngredientG
 
 
 def _http_get(url: str, resolve: Optional[str] = None, follow_redirects: bool = False):
-    """Send one GET request, imitating a browser to get past bot detection."""
-    if _HAS_CURL_CFFI:
-        # curl_cffi impersonates Chrome's TLS stack (JA3/ALPN/HTTP2 settings).
-        options = {CurlOpt.RESOLVE: [resolve]} if resolve else {}
-        with cffi_requests.Session(curl_options=options) as session:
-            return session.get(
-                url,
-                impersonate="chrome124",
-                headers={"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"},
-                timeout=15,
-                allow_redirects=follow_redirects,
-            )
-    # Without curl_cffi the checked address cannot be pinned.
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
-        ),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-        "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Accept-Encoding": "gzip, deflate, br",
-        "DNT": "1",
-    }
-    return requests.get(url, headers=headers, timeout=15, allow_redirects=follow_redirects)
+    """Send one GET request, imitating a browser to get past bot detection.
+
+    *resolve* pins the connection to checked addresses (see :func:`_validate_url`).
+    """
+    options = {CurlOpt.RESOLVE: [resolve]} if resolve else {}
+    # curl_cffi impersonates Chrome's TLS stack (JA3/ALPN/HTTP2 settings).
+    with cffi_requests.Session(curl_options=options) as session:
+        return session.get(
+            url,
+            impersonate="chrome124",
+            headers={"Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"},
+            timeout=15,
+            allow_redirects=follow_redirects,
+        )
 
 
 def _fetch_html(url: str, check_ssrf: bool = True) -> str:
