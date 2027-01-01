@@ -14,6 +14,7 @@ import {
   mapIngredientGroupsFromApi,
   mapIngredientsFromApi,
 } from "@/app/recipes/[id]/edit/mappers";
+import { createImagePreviewUrl } from "@/lib/imagePreview";
 import Link from "next/link";
 import { ArrowLeft, Plus, Trash2, Save, Loader2, AlertCircle, Tag, X, Upload } from "lucide-react";
 
@@ -104,7 +105,7 @@ export default function RecipeEditor({ params }: { params: Promise<{ id: string 
     const file = e.target.files?.[0];
     if (!file) return;
     setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    setImagePreview(createImagePreviewUrl(file));
   }
 
   async function handleSave() {
