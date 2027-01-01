@@ -8,6 +8,7 @@ import IngredientGroupEditor, {
   type IngredientGroup,
 } from "@/components/IngredientGroupEditor";
 import HelpButton from "@/components/HelpButton";
+import { createImagePreviewUrl } from "@/lib/imagePreview";
 import Link from "next/link";
 import { ArrowLeft, Plus, Trash2, Save, Loader2, AlertCircle, Tag, X, Upload } from "lucide-react";
 
@@ -105,7 +106,7 @@ export default function NewRecipePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    setImagePreview(createImagePreviewUrl(file));
   }
 
   async function uploadImage(file: File): Promise<string> {
