@@ -104,6 +104,8 @@ Das Dashboard zeigt eine Übersicht der zuletzt hinzugefügten Rezepte mit Stati
 
 Das Import Center ist das Herzstück von KochSchmiede. Es unterstützt drei grundlegend verschiedene Importmethoden und kombiniert mehrere KI-Technologien, um aus nahezu jeder Quelle ein strukturiertes Rezept zu erstellen.
 
+> 🔐 Der Import ist nur für angemeldete Benutzer verfügbar, auch wenn die Seite öffentlich ist. Alle Endpunkte unter `/api/import` verlangen den Header `Authorization: Bearer <JWT-Token>` und antworten sonst mit `401`.
+
 ### Importmethoden
 
 #### 1. 🌐 Website-Import (URL)
@@ -389,10 +391,14 @@ uvicorn app.main:app --reload   # http://localhost:8000
 | DELETE | `/api/recipes/{id}` | Rezept löschen |
 | GET | `/api/import/url?url=…` | Von Website importieren |
 | POST | `/api/import/file` | Von PDF/Bild importieren |
+| POST | `/api/import/files` | Von mehreren Dateien (mehrseitiges Rezept) importieren |
 | POST | `/api/import/camera` | Von Kamerafoto importieren |
+| GET | `/api/import/search-images?query=…` | Rezeptbilder suchen |
 | GET | `/api/settings` | Site-Einstellungen lesen |
 | PUT | `/api/settings` | Site-Einstellungen aktualisieren (Admin) |
 | GET | `/api/health` | Health-Check |
+
+Alle Endpunkte unter `/api/import` erfordern eine Anmeldung: Token über `/api/auth/login` holen und als `Authorization: Bearer <token>` mitsenden.
 
 ---
 

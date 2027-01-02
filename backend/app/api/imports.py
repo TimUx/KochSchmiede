@@ -33,6 +33,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
+from app.api.auth import get_current_user
 from app.database import get_db
 from app.schemas import ImageSearchItem, ImportResult
 from app.services.ai_parser import (
@@ -62,7 +63,13 @@ from app.services.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/import", tags=["import"])
+# Imports fetch external URLs and run OCR and (possibly paid) AI requests, so
+# every endpoint requires a logged-in user, also when the site is public.
+router = APIRouter(
+    prefix="/import",
+    tags=["import"],
+    dependencies=[Depends(get_current_user)],
+)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/tiff", "image/heic", "image/heif"}
 ALLOWED_PDF_TYPE = "application/pdf"

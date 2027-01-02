@@ -338,7 +338,7 @@ Das Admin-Interface ist erreichbar unter `/admin` und ist in drei Tabs aufgeteil
 | Modus | Beschreibung |
 |-------|--------------|
 | **Privat** (Standard) | Nur eingeloggte Nutzer sehen Rezepte. Geteilte Rezepte erfordern ein Passwort. |
-| **Öffentlich** | Alle Rezepte sind ohne Login einsehbar. Nützlich für öffentliche Kochblogs. |
+| **Öffentlich** | Alle Rezepte sind ohne Login einsehbar. Nützlich für öffentliche Kochblogs. Der Import erfordert weiterhin eine Anmeldung. |
 
 #### Benutzerregistrierung
 

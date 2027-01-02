@@ -7,8 +7,10 @@ import AppShell from "@/components/AppShell";
 import HelpButton from "@/components/HelpButton";
 import { IMPORT_HELP } from "@/app/import/constants";
 import { apiFetch } from "@/app/import/api";
+import LoginGate from "@/app/import/LoginGate";
 import { buildRecipePayload } from "@/app/import/utils";
 import type { ImportResult, ImportTab, ImageSearchItem } from "@/app/import/types";
+import { LoginRequiredError } from "@/lib/auth";
 import {
   Globe,
   FileText,
@@ -37,6 +39,7 @@ export default function ImportPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -69,9 +72,21 @@ export default function ImportPage() {
     setImageSearchDone(false);
   };
 
-  const handleApiError = (e: unknown) => {
-    setError(e instanceof Error ? e.message : "Import fehlgeschlagen");
+  const describeError = (e: unknown, fallback: string) => {
+    setNeedsLogin(e instanceof LoginRequiredError);
+    return e instanceof Error ? e.message : fallback;
   };
+
+  const handleApiError = (e: unknown) => {
+    setError(describeError(e, "Import fehlgeschlagen"));
+  };
+
+  // Opens in a new tab so that a recognised recipe is not lost.
+  const loginLink = needsLogin && (
+    <a href="/login" target="_blank" rel="noopener" className="underline font-medium shrink-0">
+      Anmelden
+    </a>
+  );
 
   // ── Image search ─────────────────────────────────────────────────────────
 
@@ -88,10 +103,11 @@ export default function ImportPage() {
       setImageSearchResults(items);
       setImageSearchDone(true);
       if (items.length === 0) {
+        setNeedsLogin(false);
         setImageSearchError("Keine Bilder gefunden.");
       }
     } catch (e) {
-      setImageSearchError(e instanceof Error ? e.message : "Bildersuche fehlgeschlagen");
+      setImageSearchError(describeError(e, "Bildersuche fehlgeschlagen"));
     } finally {
       setImageSearchLoading(false);
     }
@@ -260,7 +276,7 @@ export default function ImportPage() {
       });
       router.push(`/recipes/${data.id}`);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Speichern fehlgeschlagen");
+      setSaveError(describeError(e, "Speichern fehlgeschlagen"));
     } finally {
       setSaving(false);
     }
@@ -283,6 +299,7 @@ export default function ImportPage() {
           Rezepte importieren aus verschiedenen Quellen
         </p>
 
+        <LoginGate>
         {/* Tabs */}
         <div className="grid grid-cols-3 gap-2 mb-6">
           {tabs.map(({ id, icon: Icon, label }) => (
@@ -309,6 +326,7 @@ export default function ImportPage() {
           <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
             <AlertCircle size={16} className="shrink-0" />
             {error}
+            {loginLink}
           </div>
         )}
 
@@ -542,7 +560,9 @@ export default function ImportPage() {
 
               {/* Image search error */}
               {imageSearchError && (
-                <p className="mt-2 text-xs text-red-500">{imageSearchError}</p>
+                <p className="mt-2 text-xs text-red-500">
+                  {imageSearchError} {loginLink}
+                </p>
               )}
 
               {/* Image search results grid */}
@@ -673,6 +693,7 @@ export default function ImportPage() {
               <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
                 <AlertCircle size={14} className="shrink-0" />
                 {saveError}
+                {loginLink}
               </div>
             )}
 
@@ -700,6 +721,7 @@ export default function ImportPage() {
             </div>
           </div>
         )}
+        </LoginGate>
       </main>
     </AppShell>
   );

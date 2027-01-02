@@ -104,6 +104,8 @@ The dashboard shows an overview of recently added recipes with statistics (numbe
 
 The Import Center is the heart of KochSchmiede. It supports three fundamentally different import methods and combines multiple AI technologies to produce a structured recipe from almost any source.
 
+> 🔐 Importing is only available to logged-in users, even when the site is public. All endpoints under `/api/import` require the header `Authorization: Bearer <JWT token>` and respond with `401` otherwise.
+
 ### Import Methods
 
 #### 1. 🌐 Website Import (URL)
@@ -373,10 +375,14 @@ uvicorn app.main:app --reload   # http://localhost:8000
 | DELETE | `/api/recipes/{id}` | Delete recipe |
 | GET | `/api/import/url?url=…` | Import from website |
 | POST | `/api/import/file` | Import from PDF/image |
+| POST | `/api/import/files` | Import from multiple files (multi-page recipe) |
 | POST | `/api/import/camera` | Import from camera photo |
+| GET | `/api/import/search-images?query=…` | Search recipe images |
 | GET | `/api/settings` | Read site settings |
 | PUT | `/api/settings` | Update site settings (admin) |
 | GET | `/api/health` | Health check |
+
+All endpoints under `/api/import` require a login: get a token from `/api/auth/login` and send it as `Authorization: Bearer <token>`.
 
 ---
 

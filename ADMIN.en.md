@@ -337,7 +337,7 @@ The Admin Interface is available at `/admin` and is split into three tabs:
 | Mode | Description |
 |------|-------------|
 | **Private** (default) | Only logged-in users can see recipes. Shared recipes require a password. |
-| **Public** | All recipes are visible without login. Useful for public cooking blogs. |
+| **Public** | All recipes are visible without login. Useful for public cooking blogs. Importing still requires a login. |
 
 #### User Registration
 

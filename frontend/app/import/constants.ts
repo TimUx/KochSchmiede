@@ -3,6 +3,7 @@ export const IMPORT_HELP = {
   sections: [
     {
       items: [
+        "Zum Importieren musst du angemeldet sein.",
         "URL: Füge den Link zu einer Rezept-Webseite ein – KochSchmiede liest das Rezept automatisch aus.",
         "Datei: Lade ein PDF oder Bild (JPG, PNG, HEIC) mit einem Rezept hoch. Die KI oder OCR extrahiert die Inhalte.",
         "Kamera: Fotografiere ein Rezept direkt mit deiner Kamera.",
