@@ -17,7 +17,9 @@ updates:
       separator: "/"
 
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/backend"
+      - "/frontend"
     schedule:
       interval: "daily"
     open-pull-requests-limit: 5
