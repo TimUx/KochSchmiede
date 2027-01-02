@@ -1,3 +1,5 @@
+import { loginRequired } from "@/lib/auth";
+
 const API = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 export function apiFetch(path: string, options: RequestInit = {}) {
@@ -13,6 +15,7 @@ export function apiFetch(path: string, options: RequestInit = {}) {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   return fetch(`${API}${path}`, { ...options, headers }).then(async (res) => {
+    if (res.status === 401) throw loginRequired(token);
     if (!res.ok) {
       const e = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(e.detail ?? "Request failed");

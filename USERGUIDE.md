@@ -96,7 +96,7 @@ Wenn du die App öffnest, siehst du das **Dashboard**. Dort findest du eine Übe
   </tr>
 </table>
 
-Tippe auf **Importieren** in der unteren Leiste. Du siehst drei Möglichkeiten:
+Tippe auf **Importieren** in der unteren Leiste. Dafür musst du angemeldet sein. Du siehst drei Möglichkeiten:
 
 ---
 
