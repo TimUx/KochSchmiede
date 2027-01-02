@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Agent, fetch, type RequestInit } from "undici";
 
+import { forwardedRequestHeaders, HOP_BY_HOP_HEADERS } from "@/lib/proxyHeaders";
+
 // Node.js built-in fetch is powered by undici, which enforces its own
 // bodyTimeout / headersTimeout independently of the AbortController.
 // The defaults are 300,000 ms (5 minutes), so requests that take longer
@@ -18,20 +20,6 @@ const backendAgent = new Agent({
   connectTimeout: 10_000,
 });
 
-// Hop-by-hop headers must not be forwarded by a proxy (RFC 7230 §6.1).
-// Forwarding them can confuse the upstream server or cause undici (Node.js
-// built-in fetch) to throw on conflicting header combinations.
-const HOP_BY_HOP_HEADERS = new Set([
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailers",
-  "transfer-encoding",
-  "upgrade",
-]);
-
 type Context = { params: Promise<{ path: string[] }> };
 
 async function proxyRequest(req: NextRequest, context: Context): Promise<NextResponse> {
@@ -47,31 +35,15 @@ async function proxyRequest(req: NextRequest, context: Context): Promise<NextRes
   const { path } = await context.params;
   const url = `${backendUrl}/api/${path.join("/")}${req.nextUrl.search}`;
 
-  const headers = new Headers();
-  // Copy only non-hop-by-hop, non-host headers to the forwarded request.
-  req.headers.forEach((value, key) => {
-    if (key !== "host" && !HOP_BY_HOP_HEADERS.has(key.toLowerCase())) {
-      headers.set(key, value);
-    }
-  });
-
+  const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const init: RequestInit = {
     method: req.method,
-    headers,
+    headers: forwardedRequestHeaders(req.headers, hasBody),
   };
 
-  // Never forward Content-Length: fetch computes it from the body itself.
-  // A manually set value collides with the one fetch adds, and the bundled
-  // undici Agent rejects it with "invalid content-length header" (every POST
-  // then fails with a 502).
-  headers.delete("content-length");
-
-  if (req.method !== "GET" && req.method !== "HEAD") {
+  if (hasBody) {
     // Buffer the entire body so it is not streamed (no duplex: "half" needed).
     init.body = await req.arrayBuffer();
-  } else {
-    // GET/HEAD requests must not carry a body.
-    headers.delete("content-type");
   }
 
   try {
